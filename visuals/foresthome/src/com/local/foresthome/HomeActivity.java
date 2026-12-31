@@ -153,6 +153,8 @@ public class HomeActivity extends Activity {
     }
 
     static class DragState {
+        boolean movedEnough;
+        float startX, startY;
         // One of these is non-null
         AppItem fromDrawer;
         PinnedApp pinned;
@@ -684,6 +686,9 @@ public class HomeActivity extends Activity {
         clearWidgetEdit();
         DragState ds = new DragState();
         ds.widget = pw;
+        ds.startX = x;
+        ds.startY = y;
+        ds.movedEnough = false;
         ds.ghostW = Math.max(cellW, pw.spanX * cellW);
         ds.ghostH = Math.max(cellH, pw.spanY * cellH);
         ds.spanX = pw.spanX;
@@ -700,6 +705,9 @@ public class HomeActivity extends Activity {
 
     private void updateDragPosition(float x, float y) {
         if (drag == null) return;
+        if (!drag.movedEnough && Math.hypot(x - drag.startX, y - drag.startY) > touchSlop * 2) {
+            drag.movedEnough = true;
+        }
         drag.ghost.setX(x - drag.ghostW / 2f);
         drag.ghost.setY(y - drag.ghostH / 2f);
 
@@ -772,13 +780,17 @@ public class HomeActivity extends Activity {
             if (commit && ds.overRemove) {
                 removeWidget(ds.widget);
             } else {
-                if (commit) {
+                if (commit && ds.movedEnough) {
                     ds.widget.col = clampCol(ds.targetCol, ds.widget.spanX);
                     ds.widget.row = clampRow(ds.targetRow, ds.widget.spanY);
                     positionWidgetView(ds.widget);
                     saveWidgets();
                 }
                 if (ds.widget.wrapper != null) ds.widget.wrapper.setAlpha(1f);
+                if (commit && !ds.movedEnough) {
+                    // Quick hold-and-release without dragging shows resize controls instead of opening widget
+                    showWidgetEditControls(ds.widget);
+                }
             }
         }
     }
@@ -1086,12 +1098,19 @@ public class HomeActivity extends Activity {
 
         FrameLayout wrapper = new FrameLayout(this) {
             private float downX, downY;
+            private long downTime;
             private boolean triggered;
             private final Runnable lpRun = () -> {
                 if (!triggered && drag == null) {
                     triggered = true;
                     performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    showWidgetEditControls(pw);
+                    // Cancel child widget press so releasing NEVER opens the widget
+                    MotionEvent cancel = MotionEvent.obtain(
+                            downTime, android.os.SystemClock.uptimeMillis(),
+                            MotionEvent.ACTION_CANCEL, downX, downY, 0);
+                    hv.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    startWidgetDrag(pw, downX, downY);
                 }
             };
 
@@ -1104,13 +1123,15 @@ public class HomeActivity extends Activity {
                     case MotionEvent.ACTION_DOWN:
                         downX = ev.getRawX();
                         downY = ev.getRawY();
+                        downTime = ev.getDownTime();
                         triggered = false;
                         handler.postDelayed(lpRun, longPressMs);
                         break;
                     case MotionEvent.ACTION_MOVE:
-                        if (Math.hypot(ev.getRawX() - downX, ev.getRawY() - downY) > touchSlop) {
+                        if (!triggered && Math.hypot(ev.getRawX() - downX, ev.getRawY() - downY) > touchSlop) {
                             handler.removeCallbacks(lpRun);
                         }
+                        if (triggered) return true;
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
