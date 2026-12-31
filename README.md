@@ -103,6 +103,20 @@ fastboot reboot
 python3 patch_boot.py lineage-18.1-20260927-UNOFFICIAL-MOCHA_DEVS.zip boot-camtouchfix.img
 ```
 
+## Custom Retro Fantasy Forest Visuals (One-Command Setup)
+Run `./apply-visuals.sh` after flashing the ROM to apply the full custom visual setup automatically:
+
+- **`ForestHome.apk`** (source in `visuals/foresthome/`): ultra-lightweight launcher showing **all apps directly on the dark-tinted enchanted forest wallpaper** (no bottom dock), with a **razor-thin `24dp` bottom bar** containing **pure white monochromatic vector icons only** (Bell with notification dot, subtle handle, Wi-Fi, charging bolt, Battery) — visible on the Home screen only and disappears automatically inside apps.
+- **`NoStatusBar.apk`** (source in `visuals/nostatusbar/`): native 8 KB `0dp` RRO overlay hiding the top OS status bar completely (true game-like edge-to-edge fullscreen). Swipe down from the top edge anytime for clock, Wi-Fi, battery, Quick Settings, and notifications.
+- **Full swipe gestures** (`com.android.internal.systemui.navbar.gestural` + `nohint`, no bottom pill).
+- **Theme overlays:** pure dark/black base, forest emerald green accent, square retro tiles, Victor sharp geometric icon pack, Noto Serif font, `0.5x` animations.
+- **Wallpaper:** `visuals/enchanted_forest_wallpaper.png` (1536×2048 16-bit/32-bit retro RPG pixel-art forest).
+- **Recommended apps (32-bit `armeabi-v7a`):** **Firefox** (default — smooth rendering, toolbar auto-hides on scroll, install uBlock Origin), **NewPipe** (ad-free YouTube, no Play Services), **F-Droid**.
+
+```bash
+./apply-visuals.sh
+```
+
 ## Credits
 - **LineageOS 18.1 for Mi Pad 1 (`mocha`):** MOCHA DEVS (`Dargons10`, `JoseBMX`, `APPLE`, `Rrex`)
 - **Repartition tool:** [`Dargons10/Repartition-mocha`](https://github.com/Dargons10/Repartition-mocha)
