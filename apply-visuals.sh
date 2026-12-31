@@ -25,6 +25,9 @@ adb shell '
   cmd role add-role-holder android.app.role.HOME com.local.foresthome 2>/dev/null || true
   cmd notification allow_listener com.local.foresthome/com.local.foresthome.NotifCounterService 2>/dev/null || true
   appwidget grantbind --package com.local.foresthome --user 0 2>/dev/null || true
+  # Prevent Firefox from hijacking PiP / shrinking unexpectedly when used alongside NewPipe
+  appops set org.mozilla.firefox PICTURE_IN_PICTURE ignore 2>/dev/null || true
+  settings put system accelerometer_rotation 1
 '
 
 echo "[3/5] Applying retro fantasy forest theme overlays & swipe gestures..."

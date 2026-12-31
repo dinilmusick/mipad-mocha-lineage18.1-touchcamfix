@@ -13,7 +13,9 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -21,6 +23,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -54,8 +57,8 @@ import java.util.List;
 import java.util.Locale;
 
 public class HomeActivity extends Activity {
-    private static final int COLS = 6;
-    private static final int ROWS = 8;
+    private int gridCols = 6;
+    private int gridRows = 8;
     private static final int APPWIDGET_HOST_ID = 1024;
     private static final int REQUEST_BIND_WIDGET = 101;
     private static final int REQUEST_CONFIGURE_WIDGET = 102;
@@ -83,6 +86,10 @@ public class HomeActivity extends Activity {
     private LinearLayout appRowsContainer;
     private ListView widgetListView;
 
+    private LinearLayout bottomBar;
+    private FrameLayout menuTapArea;
+    private FrameLayout bellTapArea;
+    private LinearLayout statusRightArea;
     private MonoIcons.MenuIcon menuIcon;
     private MonoIcons.BellIcon bellIcon;
     private MonoIcons.WifiIcon wifiIcon;
@@ -299,10 +306,11 @@ public class HomeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // 6. Razor-thin (24dp) monochrome white icons-only bottom bar (Home screen only)
-        LinearLayout bar = buildBottomBar();
+        bottomBar = buildBottomBar();
         FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, barHeightPx, Gravity.BOTTOM);
-        root.addView(bar, barLp);
+        root.addView(bottomBar, barLp);
+        installGestureExclusions();
 
         setContentView(root);
 
@@ -314,6 +322,9 @@ public class HomeActivity extends Activity {
 
     private void computeGridMetrics() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
+        boolean landscape = dm.widthPixels > dm.heightPixels;
+        gridCols = landscape ? 8 : 6;
+        gridRows = landscape ? 6 : 8;
         int padX = dp(16);
         int padTop = dp(20);
         int padBottom = barHeightPx + dp(20);
@@ -321,29 +332,66 @@ public class HomeActivity extends Activity {
         gridTop = padTop;
         int usableW = Math.max(dp(200), dm.widthPixels - padX * 2);
         int usableH = Math.max(dp(200), dm.heightPixels - padTop - padBottom);
-        cellW = usableW / COLS;
-        cellH = usableH / ROWS;
+        cellW = usableW / gridCols;
+        cellH = usableH / gridRows;
+    }
+
+    private void installGestureExclusions() {
+        if (Build.VERSION.SDK_INT < 29 || bottomBar == null) return;
+        bottomBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            List<Rect> rects = new ArrayList<>();
+            int h = b - t;
+            int w = r - l;
+            if (h > 0 && w > 0) {
+                // Exclude left Menu tap area and right Bell/Wi-Fi/Battery cluster from edge-back gesture
+                // (Android caps vertical exclusion per edge at 200dp; our bar is only 24dp!)
+                rects.add(new Rect(0, 0, Math.min(w, dp(96)), h));
+                rects.add(new Rect(Math.max(0, w - dp(160)), 0, w, h));
+                bottomBar.setSystemGestureExclusionRects(rects);
+            }
+        });
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (drag != null) finishDrag(false);
+        clearWidgetEdit();
+        computeGridMetrics();
+        // Wait one layout pass so DisplayMetrics / root dimensions are fully updated for new orientation
+        root.post(() -> {
+            computeGridMetrics();
+            for (PinnedApp p : pinnedApps) {
+                positionPinnedAppView(p);
+            }
+            for (PlacedWidget w : placedWidgets) {
+                positionWidgetView(w);
+            }
+            rebuildAppMenu();
+            if (bottomBar != null) bottomBar.requestLayout();
+        });
     }
 
     private LinearLayout buildBottomBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(4), 0, dp(12), 0);
+        // Symmetric safe horizontal insets so edge-back gestures don't swallow corner taps
+        bar.setPadding(dp(10), 0, dp(14), 0);
         bar.setBackgroundColor(0x88000000);
         bar.setClickable(true);
 
         // Extreme left: monochrome white Menu (3x3 grid / X when open) icon
-        FrameLayout menuTap = new FrameLayout(this);
-        menuTap.setContentDescription("Apps");
-        menuTap.setOnClickListener(v -> {
+        menuTapArea = new FrameLayout(this);
+        menuTapArea.setContentDescription("Apps");
+        menuTapArea.setOnClickListener(v -> {
             if (widgetPickerOpen) setWidgetPickerOpen(false);
             if (homeActionOpen) setHomeActionOpen(false);
             setMenuOpen(!menuOpen, true);
         });
         menuIcon = new MonoIcons.MenuIcon(this);
-        menuTap.addView(menuIcon, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
-        bar.addView(menuTap, new LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT));
+        menuTapArea.addView(menuIcon, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+        bar.addView(menuTapArea, new LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.MATCH_PARENT));
 
         // Flexible empty center space (tapping opens notification shade)
         View centerSpace = new View(this);
@@ -351,32 +399,32 @@ public class HomeActivity extends Activity {
         bar.addView(centerSpace, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         // Right cluster: Bell (to the left of Wi-Fi) + Wi-Fi + Bolt (when charging) + Battery
-        FrameLayout bellTap = new FrameLayout(this);
-        bellTap.setContentDescription("Notifications");
-        bellTap.setOnClickListener(v -> expandNotifications(false));
+        bellTapArea = new FrameLayout(this);
+        bellTapArea.setContentDescription("Notifications");
+        bellTapArea.setOnClickListener(v -> expandNotifications(false));
         bellIcon = new MonoIcons.BellIcon(this);
-        bellTap.addView(bellIcon, new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
-        bar.addView(bellTap, new LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.MATCH_PARENT));
+        bellTapArea.addView(bellIcon, new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
+        bar.addView(bellTapArea, new LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.MATCH_PARENT));
 
-        LinearLayout statusRight = new LinearLayout(this);
-        statusRight.setOrientation(LinearLayout.HORIZONTAL);
-        statusRight.setGravity(Gravity.CENTER_VERTICAL);
-        statusRight.setPadding(dp(4), 0, 0, 0);
-        statusRight.setOnClickListener(v -> expandNotifications(true));
+        statusRightArea = new LinearLayout(this);
+        statusRightArea.setOrientation(LinearLayout.HORIZONTAL);
+        statusRightArea.setGravity(Gravity.CENTER_VERTICAL);
+        statusRightArea.setPadding(dp(4), 0, 0, 0);
+        statusRightArea.setOnClickListener(v -> expandNotifications(true));
 
         wifiIcon = new MonoIcons.WifiIcon(this);
-        statusRight.addView(wifiIcon, new LinearLayout.LayoutParams(dp(17), dp(17)));
+        statusRightArea.addView(wifiIcon, new LinearLayout.LayoutParams(dp(17), dp(17)));
 
         View sp1 = new View(this);
-        statusRight.addView(sp1, new LinearLayout.LayoutParams(dp(8), 1));
+        statusRightArea.addView(sp1, new LinearLayout.LayoutParams(dp(8), 1));
 
         boltIcon = new MonoIcons.BoltIcon(this);
-        statusRight.addView(boltIcon, new LinearLayout.LayoutParams(dp(10), dp(13)));
+        statusRightArea.addView(boltIcon, new LinearLayout.LayoutParams(dp(10), dp(13)));
 
         batteryIcon = new MonoIcons.BatteryIcon(this);
-        statusRight.addView(batteryIcon, new LinearLayout.LayoutParams(dp(21), dp(17)));
+        statusRightArea.addView(batteryIcon, new LinearLayout.LayoutParams(dp(21), dp(17)));
 
-        bar.addView(statusRight, new LinearLayout.LayoutParams(
+        bar.addView(statusRightArea, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         return bar;
@@ -415,11 +463,14 @@ public class HomeActivity extends Activity {
         if (n == 0) return;
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
+        boolean landscape = dm.widthPixels > dm.heightPixels;
         int availW = Math.max(dp(240), dm.widthPixels - dp(48));
-        int maxCols = Math.max(1, Math.min(5, availW / dp(128)));
+        int maxCols = Math.max(1, Math.min(landscape ? 7 : 5, availW / dp(128)));
         int cols;
         if (n <= 4) {
             cols = n;
+        } else if (landscape && n <= 14) {
+            cols = Math.min((int) Math.ceil(n / 2.0), maxCols);
         } else if (n <= 16) {
             cols = Math.min(4, maxCols);
         } else {
@@ -427,9 +478,9 @@ public class HomeActivity extends Activity {
         }
 
         int gapX = dp(18);
-        int gapY = dp(24);
+        int gapY = dp(landscape ? 20 : 24);
         int itemW = Math.min(dp(128), (availW - gapX * (cols - 1)) / cols);
-        int iconSize = dp(60);
+        int iconSize = dp(landscape ? 56 : 60);
 
         for (int start = 0; start < n; start += cols) {
             int end = Math.min(n, start + cols);
@@ -824,11 +875,11 @@ public class HomeActivity extends Activity {
     }
 
     private int clampCol(int col, int spanX) {
-        return Math.max(0, Math.min(COLS - Math.max(1, spanX), col));
+        return Math.max(0, Math.min(gridCols - Math.max(1, spanX), col));
     }
 
     private int clampRow(int row, int spanY) {
-        return Math.max(0, Math.min(ROWS - Math.max(1, spanY), row));
+        return Math.max(0, Math.min(gridRows - Math.max(1, spanY), row));
     }
 
     private boolean rectOverlaps(int c1, int r1, int w1, int h1, int c2, int r2, int w2, int h2) {
@@ -836,7 +887,7 @@ public class HomeActivity extends Activity {
     }
 
     private boolean isAreaFree(int col, int row, int spanX, int spanY, PinnedApp skipApp, PlacedWidget skipW) {
-        if (col < 0 || row < 0 || col + spanX > COLS || row + spanY > ROWS) return false;
+        if (col < 0 || row < 0 || col + spanX > gridCols || row + spanY > gridRows) return false;
         for (PinnedApp p : pinnedApps) {
             if (p == skipApp) continue;
             if (rectOverlaps(col, row, spanX, spanY, p.col, p.row, 1, 1)) return false;
@@ -854,8 +905,8 @@ public class HomeActivity extends Activity {
         int pr = clampRow(prefRow, spanY);
         if (isAreaFree(pc, pr, spanX, spanY, skipApp, skipW)) return new int[]{pc, pr};
         int bestC = pc, bestR = pr, bestD = Integer.MAX_VALUE;
-        for (int r = 0; r <= ROWS - spanY; r++) {
-            for (int c = 0; c <= COLS - spanX; c++) {
+        for (int r = 0; r <= gridRows - spanY; r++) {
+            for (int c = 0; c <= gridCols - spanX; c++) {
                 if (isAreaFree(c, r, spanX, spanY, skipApp, skipW)) {
                     int d = (c - pc) * (c - pc) + (r - pr) * (r - pr);
                     if (d < bestD) { bestD = d; bestC = c; bestR = r; }
@@ -907,9 +958,11 @@ public class HomeActivity extends Activity {
 
     private void positionPinnedAppView(PinnedApp p) {
         if (p.view == null) return;
+        int dc = clampCol(p.col, 1);
+        int dr = clampRow(p.row, 1);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(cellW, cellH);
-        lp.leftMargin = gridLeft + p.col * cellW;
-        lp.topMargin = gridTop + p.row * cellH;
+        lp.leftMargin = gridLeft + dc * cellW;
+        lp.topMargin = gridTop + dr * cellH;
         p.view.setLayoutParams(lp);
     }
 
@@ -949,8 +1002,8 @@ public class HomeActivity extends Activity {
                     p.pkg = pkg;
                     p.cls = cls;
                     p.label = o.optString("label", pkg);
-                    p.col = clampCol(o.optInt("col", 0), 1);
-                    p.row = clampRow(o.optInt("row", 0), 1);
+                    p.col = Math.max(0, o.optInt("col", 0));
+                    p.row = Math.max(0, o.optInt("row", 0));
                     p.icon = pm.getActivityIcon(new ComponentName(pkg, cls));
                     pinnedApps.add(p);
                     addPinnedAppView(p);
@@ -968,8 +1021,8 @@ public class HomeActivity extends Activity {
         float cellHDp = pxToDp(cellH);
         int minWDp = pxToDp(info.minWidth);
         int minHDp = pxToDp(info.minHeight);
-        int sx = Math.max(1, Math.min(COLS, (int) Math.ceil((minWDp + 12f) / Math.max(40f, cellWDp))));
-        int sy = Math.max(1, Math.min(ROWS, (int) Math.ceil((minHDp + 12f) / Math.max(40f, cellHDp))));
+        int sx = Math.max(1, Math.min(gridCols, (int) Math.ceil((minWDp + 12f) / Math.max(40f, cellWDp))));
+        int sy = Math.max(1, Math.min(gridRows, (int) Math.ceil((minHDp + 12f) / Math.max(40f, cellHDp))));
         return new int[]{sx, sy};
     }
 
@@ -1153,11 +1206,15 @@ public class HomeActivity extends Activity {
 
     private void positionWidgetView(PlacedWidget pw) {
         if (pw.wrapper == null) return;
-        int wPx = pw.spanX * cellW - dp(6);
-        int hPx = pw.spanY * cellH - dp(6);
+        int dsx = Math.min(pw.spanX, gridCols);
+        int dsy = Math.min(pw.spanY, gridRows);
+        int dc = clampCol(pw.col, dsx);
+        int dr = clampRow(pw.row, dsy);
+        int wPx = dsx * cellW - dp(6);
+        int hPx = dsy * cellH - dp(6);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(wPx, hPx);
-        lp.leftMargin = gridLeft + pw.col * cellW + dp(3);
-        lp.topMargin = gridTop + pw.row * cellH + dp(3);
+        lp.leftMargin = gridLeft + dc * cellW + dp(3);
+        lp.topMargin = gridTop + dr * cellH + dp(3);
         pw.wrapper.setLayoutParams(lp);
         if (pw.hostView != null) {
             int wDp = pxToDp(wPx);
@@ -1227,8 +1284,8 @@ public class HomeActivity extends Activity {
     }
 
     private void resizeWidget(PlacedWidget pw, int dx, int dy) {
-        int newSX = Math.max(1, Math.min(COLS, pw.spanX + dx));
-        int newSY = Math.max(1, Math.min(ROWS, pw.spanY + dy));
+        int newSX = Math.max(1, Math.min(gridCols, pw.spanX + dx));
+        int newSY = Math.max(1, Math.min(gridRows, pw.spanY + dy));
         pw.spanX = newSX;
         pw.spanY = newSY;
         pw.col = clampCol(pw.col, pw.spanX);
@@ -1291,10 +1348,10 @@ public class HomeActivity extends Activity {
                 }
                 PlacedWidget pw = new PlacedWidget();
                 pw.id = id;
-                pw.spanX = Math.max(1, Math.min(COLS, o.optInt("spanX", 2)));
-                pw.spanY = Math.max(1, Math.min(ROWS, o.optInt("spanY", 2)));
-                pw.col = clampCol(o.optInt("col", 0), pw.spanX);
-                pw.row = clampRow(o.optInt("row", 0), pw.spanY);
+                pw.spanX = Math.max(1, Math.min(8, o.optInt("spanX", 2)));
+                pw.spanY = Math.max(1, Math.min(8, o.optInt("spanY", 2)));
+                pw.col = Math.max(0, o.optInt("col", 0));
+                pw.row = Math.max(0, o.optInt("row", 0));
                 placedWidgets.add(pw);
                 attachWidgetView(pw, info);
             }
