@@ -29,6 +29,11 @@ adb shell '
   appops set org.mozilla.firefox PICTURE_IN_PICTURE ignore 2>/dev/null || true
   settings put system accelerometer_rotation 1
 '
+if [ -d "$DIR/visuals/apks/webapps" ]; then
+  for apk in "$DIR/visuals/apks/webapps/"*.apk; do
+    [ -f "$apk" ] && adb install -r "$apk" || true
+  done
+fi
 
 echo "[3/5] Applying retro fantasy forest theme overlays & swipe gestures..."
 adb shell '
