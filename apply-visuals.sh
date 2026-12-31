@@ -4,7 +4,7 @@
 #  - Full swipe gestures with hidden gesture pill (gestural + nohint)
 #  - Pure dark/black theme + forest emerald accent + square retro icons + Victor pack + Noto Serif font
 #  - Enchanted forest 1536x2048 pixel-art wallpaper (Home + Lock)
-#  - ForestHome launcher (all apps on tinted wallpaper, no dock, 24dp white monochrome icon bar on Home only)
+#  - ForestHome launcher (clean wallpaper Home, drag-to-Home favorites, widgets, dynamically centered app menu, 24dp white monochrome bar on Home only)
 #  - Snappy 0.5x animations
 set -euo pipefail
 
@@ -19,11 +19,12 @@ adb shell 'mount -o rw,remount / && mkdir -p /system/product/overlay/NoStatusBar
 adb push "$DIR/visuals/apks/NoStatusBar.apk" /system/product/overlay/NoStatusBar/NoStatusBar.apk
 adb shell 'chmod 644 /system/product/overlay/NoStatusBar/NoStatusBar.apk && restorecon -R /system/product/overlay/NoStatusBar && sync'
 
-echo "[2/5] Installing ForestHome.apk (dockless home screen + 24dp monochrome bar)..."
+echo "[2/5] Installing ForestHome.apk (custom home screen, widgets & 24dp monochrome bar)..."
 adb install -r "$DIR/visuals/apks/ForestHome.apk"
 adb shell '
   cmd role add-role-holder android.app.role.HOME com.local.foresthome 2>/dev/null || true
   cmd notification allow_listener com.local.foresthome/com.local.foresthome.NotifCounterService 2>/dev/null || true
+  appwidget grantbind --package com.local.foresthome --user 0 2>/dev/null || true
 '
 
 echo "[3/5] Applying retro fantasy forest theme overlays & swipe gestures..."

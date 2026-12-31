@@ -34,7 +34,7 @@ public class MonoIcons {
             float w = getWidth(), h = getHeight();
             float s = Math.min(w, h);
             float cx = w / 2f, cy = h / 2f;
-            float sw = s * 0.085f;
+            float sw = Math.max(1.4f, s * 0.085f);
             Paint p = strokePaint(sw);
 
             Path bell = new Path();
@@ -46,11 +46,9 @@ public class MonoIcons {
             bell.close();
             cv.drawPath(bell, p);
 
-            // Clapper
             cv.drawArc(new RectF(cx - s * 0.08f, cy + s * 0.12f, cx + s * 0.08f, cy + s * 0.26f),
                     0, 180, false, p);
 
-            // Subtle white indicator dot when notifications exist
             if (hasNotif) {
                 cv.drawCircle(cx + s * 0.22f, cy - s * 0.24f, s * 0.10f, fillPaint(255));
             }
@@ -66,7 +64,7 @@ public class MonoIcons {
             float s = Math.min(w, h);
             float cx = w / 2f, baseY = h * 0.72f;
             int alpha = connected ? 255 : 95;
-            Paint p = strokePaint(s * 0.085f);
+            Paint p = strokePaint(Math.max(1.4f, s * 0.085f));
             p.setColor(Color.argb(alpha, 255, 255, 255));
 
             float r1 = s * 0.20f, r2 = s * 0.36f, r3 = s * 0.52f;
@@ -94,12 +92,10 @@ public class MonoIcons {
             RectF body = new RectF(left, top, left + bw, top + bh);
             cv.drawRoundRect(body, bh * 0.14f, bh * 0.14f, border);
 
-            // Terminal nub
             float nw = w * 0.08f, nh = bh * 0.42f;
             cv.drawRect(left + bw + sw * 0.5f, top + (bh - nh) / 2f,
                     left + bw + nw, top + (bh + nh) / 2f, fillPaint(255));
 
-            // Inner fill
             float pad = sw * 1.35f;
             float frac = Math.max(0.05f, Math.min(1f, percent / 100f));
             RectF fill = new RectF(left + pad, top + pad,
@@ -127,15 +123,74 @@ public class MonoIcons {
         }
     }
 
-    // Pure white minimal 2-line shade handle icon (center subtle indicator)
-    public static class HandleIcon extends View {
-        public HandleIcon(Context c) { super(c); }
+    // Pure white monochrome app-menu icon (3x3 rounded square grid when closed, crisp X when open)
+    public static class MenuIcon extends View {
+        public boolean open = false;
+        public MenuIcon(Context c) { super(c); }
         @Override protected void onDraw(Canvas cv) {
             float w = getWidth(), h = getHeight();
-            Paint p = fillPaint(160);
-            float rw = w * 0.7f, rh = Math.max(2f, h * 0.10f);
-            cv.drawRoundRect(new RectF((w - rw) / 2f, (h - rh) / 2f, (w + rw) / 2f, (h + rh) / 2f),
-                    rh, rh, p);
+            float s = Math.min(w, h);
+            float cx = w / 2f, cy = h / 2f;
+
+            if (open) {
+                float r = s * 0.24f;
+                Paint p = strokePaint(Math.max(1.8f, s * 0.095f));
+                cv.drawLine(cx - r, cy - r, cx + r, cy + r, p);
+                cv.drawLine(cx + r, cy - r, cx - r, cy + r, p);
+            } else {
+                Paint p = fillPaint(255);
+                float cell = s * 0.145f;
+                float gap = s * 0.115f;
+                float step = cell + gap;
+                float rad = cell * 0.22f;
+                for (int row = -1; row <= 1; row++) {
+                    for (int col = -1; col <= 1; col++) {
+                        float left = cx + col * step - cell / 2f;
+                        float top = cy + row * step - cell / 2f;
+                        cv.drawRoundRect(new RectF(left, top, left + cell, top + cell),
+                                rad, rad, p);
+                    }
+                }
+            }
+        }
+    }
+
+    // Pure white minimal trash/remove icon (for drag-to-remove bar and widget edit)
+    public static class TrashIcon extends View {
+        public TrashIcon(Context c) { super(c); }
+        @Override protected void onDraw(Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            float s = Math.min(w, h);
+            float cx = w / 2f, cy = h / 2f;
+            Paint p = strokePaint(Math.max(1.5f, s * 0.08f));
+            // Lid
+            cv.drawLine(cx - s * 0.28f, cy - s * 0.18f, cx + s * 0.28f, cy - s * 0.18f, p);
+            cv.drawLine(cx - s * 0.10f, cy - s * 0.28f, cx + s * 0.10f, cy - s * 0.28f, p);
+            // Body
+            Path body = new Path();
+            body.moveTo(cx - s * 0.22f, cy - s * 0.18f);
+            body.lineTo(cx - s * 0.18f, cy + s * 0.28f);
+            body.lineTo(cx + s * 0.18f, cy + s * 0.28f);
+            body.lineTo(cx + s * 0.22f, cy - s * 0.18f);
+            cv.drawPath(body, p);
+            // Inner slats
+            cv.drawLine(cx - s * 0.06f, cy - s * 0.06f, cx - s * 0.05f, cy + s * 0.18f, p);
+            cv.drawLine(cx + s * 0.06f, cy - s * 0.06f, cx + s * 0.05f, cy + s * 0.18f, p);
+        }
+    }
+
+    // Pure white minimal widget/blocks icon (for Add Widget menu item)
+    public static class WidgetIcon extends View {
+        public WidgetIcon(Context c) { super(c); }
+        @Override protected void onDraw(Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            float s = Math.min(w, h);
+            float cx = w / 2f, cy = h / 2f;
+            Paint p = strokePaint(Math.max(1.5f, s * 0.08f));
+            float r = s * 0.06f;
+            cv.drawRoundRect(new RectF(cx - s * 0.30f, cy - s * 0.30f, cx + s * 0.30f, cy - s * 0.04f), r, r, p);
+            cv.drawRoundRect(new RectF(cx - s * 0.30f, cy + s * 0.06f, cx - s * 0.04f, cy + s * 0.30f), r, r, p);
+            cv.drawRoundRect(new RectF(cx + s * 0.06f, cy + s * 0.06f, cx + s * 0.30f, cy + s * 0.30f), r, r, p);
         }
     }
 }

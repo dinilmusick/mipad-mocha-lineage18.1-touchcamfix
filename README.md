@@ -106,7 +106,11 @@ python3 patch_boot.py lineage-18.1-20260927-UNOFFICIAL-MOCHA_DEVS.zip boot-camto
 ## Custom Retro Fantasy Forest Visuals (One-Command Setup)
 Run `./apply-visuals.sh` after flashing the ROM to apply the full custom visual setup automatically:
 
-- **`ForestHome.apk`** (source in `visuals/foresthome/`): ultra-lightweight launcher showing **all apps directly on the dark-tinted enchanted forest wallpaper** (no bottom dock), with a **razor-thin `24dp` bottom bar** containing **pure white monochromatic vector icons only** (Bell with notification dot, subtle handle, Wi-Fi, charging bolt, Battery) — visible on the Home screen only and disappears automatically inside apps.
+- **`ForestHome.apk`** (source in `visuals/foresthome/`): ultra-lightweight custom launcher built around the dark-tinted enchanted forest wallpaper:
+  - **Razor-thin `24dp` bottom bar** (Home screen only; disappears automatically inside apps) with **pure white monochromatic vector icons only** (no text, no color): **Menu (`3×3` grid / `X`) on the extreme left**, empty center, and **Notifications Bell (with dot indicator) → Wi-Fi → charging bolt → Battery on the right**.
+  - **Clean Home screen:** apps stay hidden inside the **dynamically centered App Menu** (horizontally & vertically centered above the bottom bar, including partial final rows) opened via the left Menu icon or swiping up.
+  - **Drag apps to Home:** long-press any app in the menu and drag it directly onto any cell of the `6×8` Home grid; long-press a Home app to move it or drag to the top **Remove** pill.
+  - **Widgets support:** long-press empty Home space → **Add Widget** to open the dark-tinted built-in widget picker (`AppWidgetHost`). Long-press any placed widget to move, resize (`W-/W+/H-/H+`), or remove it.
 - **`NoStatusBar.apk`** (source in `visuals/nostatusbar/`): native 8 KB `0dp` RRO overlay hiding the top OS status bar completely (true game-like edge-to-edge fullscreen). Swipe down from the top edge anytime for clock, Wi-Fi, battery, Quick Settings, and notifications.
 - **Full swipe gestures** (`com.android.internal.systemui.navbar.gestural` + `nohint`, no bottom pill).
 - **Theme overlays:** pure dark/black base, forest emerald green accent, square retro tiles, Victor sharp geometric icon pack, Noto Serif font, `0.5x` animations.
