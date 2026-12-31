@@ -65,8 +65,18 @@ adb shell '
   sync
 '
 
-echo "[5/5] Restarting Android UI to activate NoStatusBar & wallpaper..."
-adb shell 'setprop ctl.restart zygote'
+echo "[5/5] Disabling phantom capacitive keys (keeps touchscreen + gestures intact) & restarting UI..."
+adb shell '
+  mount -o rw,remount /
+  if [ -f /system/usr/keylayout/atmel-maxtouch.kl ]; then
+    [ -f /system/usr/keylayout/atmel-maxtouch.kl.orig ] || cp /system/usr/keylayout/atmel-maxtouch.kl /system/usr/keylayout/atmel-maxtouch.kl.orig
+    sed -i -e "s/^key 102 /# key 102 /" -e "s/^key 139 /# key 139 /" -e "s/^key 158 /# key 158 /" /system/usr/keylayout/atmel-maxtouch.kl
+    chmod 644 /system/usr/keylayout/atmel-maxtouch.kl
+    restorecon /system/usr/keylayout/atmel-maxtouch.kl
+    sync
+  fi
+  setprop ctl.restart zygote
+'
 sleep 20
 adb wait-for-device
 adb shell 'cmd overlay enable --user 0 com.local.overlay.nostatusbar && input keyevent 3'
